@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mi Árbol 3D</title>
+  <style>
+    body {
+      margin: 0;
+      background: #0a0a2a;
+      color: white;
+      font-family: Arial, sans-serif;
+      text-align: center;
+      overflow-x: hidden;
+    }
+    #tree-container {
+      width: 100vw;
+      height: 60vh;
+      position: relative;
+    }
+    #tree-container canvas {
+      display: block;
+    }
+    #ui {
+      padding: 20px;
+      max-width: 500px;
+      margin: 0 auto;
+    }
+    input, button, textarea {
+      width: 100%;
+      padding: 10px;
+      margin: 6px 0;
+      border-radius: 8px;
+      border: none;
+      font-size: 15px;
+      box-sizing: border-box;
+    }
+    button {
+      background: #FFCD00;
+      color: #011F7F;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #ffd633;
+    }
+    .oculto { display: none; }
+    #gift-list {
+      background: rgba(255,255,255,0.1);
+      padding: 15px;
+      border-radius: 10px;
+      margin-top: 15px;
+      text-align: left;
+    }
+    .gift-item {
+      border-bottom: 1px solid rgba(255,255,255,0.2);
+      padding: 8px 0;
+    }
+    #link-compartir {
+      background: rgba(255,255,255,0.15);
+      padding: 10px;
+      border-radius: 8px;
+      word-break: break-all;
+      font-size: 13px;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div id="tree-container"></div>
+
+  <div id="ui">
+    <h1>🎄 Mi Árbol 3D</h1>
+
+    <div id="panel-crear">
+      <p>¿Quieres tu propio árbol? Crea uno y compártelo.</p>
+      <button id="btn-crear">Crear mi árbol</button>
+    </div>
+
+    <div id="panel-form" class="oculto">
+      <input id="input-bingx" placeholder="Tu enlace de BingX Crypto Gift (opcional)">
+      <input id="input-pago" placeholder="Tu Pago Móvil: número + banco + cédula (opcional)">
+      <button id="btn-guardar">Guardar mi árbol</button>
+    </div>
+
+    <div id="panel-compartir" class="oculto">
+      <p>✅ Tu árbol está listo. Comparte este enlace:</p>
+      <div id="link-compartir"></div>
+    </div>
+
+    <div id="panel-regalo" class="oculto">
+      <h3>Deja un regalo</h3>
+      <input id="input-nombre" placeholder="Tu nombre">
+      <textarea id="input-mensaje" placeholder="Tu mensaje (opcional)" rows="2"></textarea>
+      <input id="input-monto" placeholder="Monto (opcional, ej: 5 USDT)">
+      <button id="btn-enviar-regalo">Dejar regalo</button>
+    </div>
+
+    <div id="gift-list" class="oculto"></div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+    // ===== REEMPLAZA ESTOS DOS VALORES =====
+    const SUPABASE_URL = 'https://pfadeclqsarohhuqpjkq.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_6mFSVfakB2jldrdfKTUa3A_5MN-5WtZ';
+    // ========================================
+
+    const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    // ===== 1. ESCENA 3D =====
+    const container = document.getElementById('tree-container');
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 1000);
+    camera.position.set(0, 3, 14);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.setPixelRatio(window.devicePixelRatio);
+    container.appendChild(renderer.domElement);
+
+    // Árbol de partículas
+    const geometry = new THREE.BufferGeometry();
+    const positions = [];
+    const colors = [];
+    const colorVerde = new THREE.Color(0x1a7a1a);
+    const colorLuz = new THREE.Color(0xFFD700);
+
+    for (let i = 0; i < 4000; i++) {
+      const t = Math.random();
+      const y = t * 8 - 4;
+      const r = (1 - t) * 3.2;
+      const theta = Math.random() * Math.PI * 2;
+      positions.push(r * Math.cos(theta), y, r * Math.sin(theta));
+
+      if (Math.random() < 0.05) {
+        colors.push(colorLuz.r, colorLuz.g, colorLuz.b);
+      } else {
+        colors.push(colorVerde.r, colorVerde.g, colorVerde.b);
+      }
+    }
+
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+
+    const material = new THREE.PointsMaterial({
+      size: 0.12,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.9
+    });
+
+    const tree = new THREE.Points(geometry, material);
+    scene.add(tree);
+
+    // Estrella en la punta
+    const starGeo = new THREE.SphereGeometry(0.18, 12, 12);
+    const starMat = new THREE.MeshBasicMaterial({ color: 0xFFD700 });
+    const star = new THREE.Mesh(starGeo, starMat);
+    star.position.set(0, 4.3, 0);
+    scene.add(star);
+
+    function animate() {
+      requestAnimationFrame(animate);
+      tree.rotation.y += 0.005;
+      star.rotation.y += 0.01;
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = container.clientWidth / container.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(container.clientWidth, container.clientHeight);
+    });
+
+    // ===== 2. LÓGICA DE SUPABASE =====
+    const params = new URLSearchParams(window.location.search);
+    const treeId = params.get('id');
+
+    const panelCrear = document.getElementById('panel-crear');
+    const panelForm = document.getElementById('panel-form');
+    const panelCompartir = document.getElementById('panel-compartir');
+    const panelRegalo = document.getElementById('panel-regalo');
+    const giftList = document.getElementById('gift-list');
+
+    if (treeId) {
+      panelCrear.classList.add('oculto');
+      panelForm.classList.add('oculto');
+      panelCompartir.classList.add('oculto');
+      panelRegalo.classList.remove('oculto');
+      cargarRegalos(treeId);
+    } else {
+      panelCrear.classList.remove('oculto');
+    }
+
+    document.getElementById('btn-crear').addEventListener('click', async () => {
+      const { data, error } = await supabase.auth.signInAnonymously();
+      if (error) { alert('Error al crear usuario: ' + error.message); return; }
+      panelCrear.classList.add('oculto');
+      panelForm.classList.remove('oculto');
+    });
+
+    document.getElementById('btn-guardar').addEventListener('click', async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) { alert('No hay usuario'); return; }
+
+      const bingx = document.getElementById('input-bingx').value.trim();
+      const pago = document.getElementById('input-pago').value.trim();
+
+      const { error } = await supabase.from('trees').upsert({
+        id: user.id,
+        bingx_link: bingx,
+        pago_movil: pago
+      });
+
+      if (error) { alert('Error al guardar: ' + error.message); return; }
+
+      const link = `${window.location.origin}${window.location.pathname}?id=${user.id}`;
+      document.getElementById('link-compartir').textContent = link;
+      panelForm.classList.add('oculto');
+      panelCompartir.classList.remove('oculto');
+    });
+
+    document.getElementById('btn-enviar-regalo').addEventListener('click', async () => {
+      const nombre = document.getElementById('input-nombre').value.trim();
+      const mensaje = document.getElementById('input-mensaje').value.trim();
+      const monto = document.getElementById('input-monto').value.trim();
+
+      if (!nombre && !mensaje && !monto) {
+        alert('Escribe al menos tu nombre o un mensaje');
+        return;
+      }
+
+      const { error } = await supabase.from('gifts').insert({
+        tree_id: treeId,
+        donor_name: nombre || 'Anónimo',
+        message: mensaje,
+        amount: monto
+      });
+
+      if (error) { alert('Error al dejar regalo: ' + error.message); return; }
+      alert('¡Regalo dejado! Se abrirá el 25 de diciembre');
+      document.getElementById('input-nombre').value = '';
+      document.getElementById('input-mensaje').value = '';
+      document.getElementById('input-monto').value = '';
+    });
+
+    async function cargarRegalos(id) {
+      const hoy = new Date();
+      const es25 = hoy.getMonth() === 11 && hoy.getDate() === 25;
+
+      if (!es25) {
+        giftList.classList.remove('oculto');
+        giftList.innerHTML = '🎁 Los regalos se abrirán el 25 de diciembre';
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from('gifts')
+        .select('*')
+        .eq('tree_id', id)
+        .order('created_at', { ascending: true });
+
+      if (error) { giftList.innerHTML = 'Error al cargar regalos'; return; }
+
+      giftList.classList.remove('oculto');
+      if (!data || data.length === 0) {
+        giftList.innerHTML = 'Aún no hay regalos';
+        return;
+      }
+
+      giftList.innerHTML = data.map(g => `
+        <div class="gift-item">
+          <strong>${g.donor_name}</strong>
+          ${g.amount ? ` — ${g.amount}` : ''}
+          <br>
+          ${g.message ? g.message : ''}
+        </div>
+      `).join('');
+    }
+  </script>
+</body>
+</html>
