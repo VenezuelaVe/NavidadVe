@@ -15,18 +15,29 @@
     }
     #tree-container {
       width: 100vw;
-      height: 60vh;
+      height: 55vh;
       position: relative;
     }
     #tree-container canvas {
       display: block;
+    }
+    #owner-name {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 22px;
+      font-weight: bold;
+      color: #FFCD00;
+      text-shadow: 0 0 10px rgba(0,0,0,0.8);
+      z-index: 10;
     }
     #ui {
       padding: 20px;
       max-width: 500px;
       margin: 0 auto;
     }
-    input, button, textarea {
+    input, button, textarea, select {
       width: 100%;
       padding: 10px;
       margin: 6px 0;
@@ -64,10 +75,28 @@
       font-size: 13px;
       margin-top: 10px;
     }
+    .color-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin: 6px 0;
+    }
+    .color-row label {
+      flex: 0 0 120px;
+      text-align: left;
+      font-size: 14px;
+    }
+    .color-row input[type="color"] {
+      flex: 1;
+      height: 40px;
+      padding: 2px;
+    }
   </style>
 </head>
 <body>
-  <div id="tree-container"></div>
+  <div id="tree-container">
+    <div id="owner-name"></div>
+  </div>
 
   <div id="ui">
     <h1>🎄 Mi Árbol 3D</h1>
@@ -78,8 +107,17 @@
     </div>
 
     <div id="panel-form" class="oculto">
+      <input id="input-nombre-dueno" placeholder="Tu nombre (aparecerá en el árbol)">
       <input id="input-bingx" placeholder="Tu enlace de BingX Crypto Gift (opcional)">
       <input id="input-pago" placeholder="Tu Pago Móvil: número + banco + cédula (opcional)">
+      <div class="color-row">
+        <label>Color de bolas:</label>
+        <input type="color" id="input-ball-color" value="#FF0000">
+      </div>
+      <div class="color-row">
+        <label>Color de luces:</label>
+        <input type="color" id="input-light-color" value="#FFD700">
+      </div>
       <button id="btn-guardar">Guardar mi árbol</button>
     </div>
 
@@ -103,10 +141,8 @@
     import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
     import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 
-    // ===== REEMPLAZA ESTOS DOS VALORES =====
     const SUPABASE_URL = 'https://pfadeclqsarohhuqpjkq.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_6mFSVfakB2jldrdfKTUa3A_5MN-5WtZ';
-    // ========================================
 
     const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -121,51 +157,74 @@
     renderer.setPixelRatio(window.devicePixelRatio);
     container.appendChild(renderer.domElement);
 
-    // Árbol de partículas
-    const geometry = new THREE.BufferGeometry();
-    const positions = [];
-    const colors = [];
-    const colorVerde = new THREE.Color(0x1a7a1a);
-    const colorLuz = new THREE.Color(0xFFD700);
+    let tree, star, ballGroup;
 
-    for (let i = 0; i < 4000; i++) {
-      const t = Math.random();
-      const y = t * 8 - 4;
-      const r = (1 - t) * 3.2;
-      const theta = Math.random() * Math.PI * 2;
-      positions.push(r * Math.cos(theta), y, r * Math.sin(theta));
+    function crearArbol(ballColor = '#FF0000', lightColor = '#FFD700') {
+      if (tree) scene.remove(tree);
+      if (star) scene.remove(star);
+      if (ballGroup) scene.remove(ballGroup);
 
-      if (Math.random() < 0.05) {
-        colors.push(colorLuz.r, colorLuz.g, colorLuz.b);
-      } else {
-        colors.push(colorVerde.r, colorVerde.g, colorVerde.b);
+      const geometry = new THREE.BufferGeometry();
+      const positions = [];
+      const colors = [];
+      const colorVerde = new THREE.Color(0x1a7a1a);
+      const colorLuz = new THREE.Color(lightColor);
+
+      for (let i = 0; i < 4000; i++) {
+        const t = Math.random();
+        const y = t * 8 - 4;
+        const r = (1 - t) * 3.2;
+        const theta = Math.random() * Math.PI * 2;
+        positions.push(r * Math.cos(theta), y, r * Math.sin(theta));
+
+        if (Math.random() < 0.05) {
+          colors.push(colorLuz.r, colorLuz.g, colorLuz.b);
+        } else {
+          colors.push(colorVerde.r, colorVerde.g, colorVerde.b);
+        }
       }
+
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+
+      const material = new THREE.PointsMaterial({
+        size: 0.12,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.9
+      });
+
+      tree = new THREE.Points(geometry, material);
+      scene.add(tree);
+
+      const starGeo = new THREE.SphereGeometry(0.18, 12, 12);
+      const starMat = new THREE.MeshBasicMaterial({ color: 0xFFD700 });
+      star = new THREE.Mesh(starGeo, starMat);
+      star.position.set(0, 4.3, 0);
+      scene.add(star);
+
+      ballGroup = new THREE.Group();
+      const ballMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(ballColor) });
+      for (let i = 0; i < 25; i++) {
+        const ballGeo = new THREE.SphereGeometry(0.13, 8, 8);
+        const ball = new THREE.Mesh(ballGeo, ballMat);
+        const t = Math.random();
+        const y = t * 7 - 3.5;
+        const r = (1 - t) * 2.8;
+        const theta = Math.random() * Math.PI * 2;
+        ball.position.set(r * Math.cos(theta), y, r * Math.sin(theta));
+        ballGroup.add(ball);
+      }
+      scene.add(ballGroup);
     }
 
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-
-    const material = new THREE.PointsMaterial({
-      size: 0.12,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.9
-    });
-
-    const tree = new THREE.Points(geometry, material);
-    scene.add(tree);
-
-    // Estrella en la punta
-    const starGeo = new THREE.SphereGeometry(0.18, 12, 12);
-    const starMat = new THREE.MeshBasicMaterial({ color: 0xFFD700 });
-    const star = new THREE.Mesh(starGeo, starMat);
-    star.position.set(0, 4.3, 0);
-    scene.add(star);
+    crearArbol();
 
     function animate() {
       requestAnimationFrame(animate);
-      tree.rotation.y += 0.005;
-      star.rotation.y += 0.01;
+      if (tree) tree.rotation.y += 0.005;
+      if (star) star.rotation.y += 0.01;
+      if (ballGroup) ballGroup.rotation.y += 0.005;
       renderer.render(scene, camera);
     }
     animate();
@@ -185,12 +244,14 @@
     const panelCompartir = document.getElementById('panel-compartir');
     const panelRegalo = document.getElementById('panel-regalo');
     const giftList = document.getElementById('gift-list');
+    const ownerNameEl = document.getElementById('owner-name');
 
     if (treeId) {
       panelCrear.classList.add('oculto');
       panelForm.classList.add('oculto');
       panelCompartir.classList.add('oculto');
       panelRegalo.classList.remove('oculto');
+      cargarArbol(treeId);
       cargarRegalos(treeId);
     } else {
       panelCrear.classList.remove('oculto');
@@ -207,13 +268,19 @@
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) { alert('No hay usuario'); return; }
 
+      const nombreDueno = document.getElementById('input-nombre-dueno').value.trim();
       const bingx = document.getElementById('input-bingx').value.trim();
       const pago = document.getElementById('input-pago').value.trim();
+      const ballColor = document.getElementById('input-ball-color').value;
+      const lightColor = document.getElementById('input-light-color').value;
 
       const { error } = await supabase.from('trees').upsert({
         id: user.id,
+        owner_name: nombreDueno,
         bingx_link: bingx,
-        pago_movil: pago
+        pago_movil: pago,
+        ball_color: ballColor,
+        light_color: lightColor
       });
 
       if (error) { alert('Error al guardar: ' + error.message); return; }
@@ -242,22 +309,29 @@
       });
 
       if (error) { alert('Error al dejar regalo: ' + error.message); return; }
-      alert('¡Regalo dejado! Se abrirá el 25 de diciembre');
+      alert('¡Regalo dejado!');
       document.getElementById('input-nombre').value = '';
       document.getElementById('input-mensaje').value = '';
       document.getElementById('input-monto').value = '';
+      cargarRegalos(treeId);
     });
 
-    async function cargarRegalos(id) {
-      const hoy = new Date();
-      const es25 = hoy.getMonth() === 11 && hoy.getDate() === 25;
+    async function cargarArbol(id) {
+      const { data, error } = await supabase
+        .from('trees')
+        .select('*')
+        .eq('id', id)
+        .single();
 
-      if (!es25) {
-        giftList.classList.remove('oculto');
-        giftList.innerHTML = '🎁 Los regalos se abrirán el 25 de diciembre';
-        return;
+      if (error || !data) return;
+
+      if (data.owner_name) {
+        ownerNameEl.textContent = '🎄 ' + data.owner_name;
       }
+      crearArbol(data.ball_color || '#FF0000', data.light_color || '#FFD700');
+    }
 
+    async function cargarRegalos(id) {
       const { data, error } = await supabase
         .from('gifts')
         .select('*')
@@ -268,11 +342,11 @@
 
       giftList.classList.remove('oculto');
       if (!data || data.length === 0) {
-        giftList.innerHTML = 'Aún no hay regalos';
+        giftList.innerHTML = 'Aún no hay regalos. ¡Sé el primero!';
         return;
       }
 
-      giftList.innerHTML = data.map(g => `
+      giftList.innerHTML = `<p>🎁 ${data.length} regalos</p>` + data.map(g => `
         <div class="gift-item">
           <strong>${g.donor_name}</strong>
           ${g.amount ? ` — ${g.amount}` : ''}
